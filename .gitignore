@@ -1,0 +1,7 @@
+/target/
+*.log
+*.mp4
+*.png
+!docs/*.png
+config.ini
+/LightReplay.exe
