@@ -51,6 +51,8 @@ fn dd_start() {
     std::thread::spawn(move || unsafe {
         let mut cur: Option<(IDXGIOutputDuplication, isize)> = None;
         while DD_RUN.load(Ordering::Relaxed) && DD_GEN.load(Ordering::Relaxed) == gen {
+            // while the recorder runs it already watches the desktop (a second duplication of the same output can fail): use its counter
+            if crate::util::CAP_RUN.load(Ordering::Relaxed) { cur = None; DD_OK.store(false, Ordering::Relaxed); std::thread::sleep(std::time::Duration::from_millis(300)); continue; }
             let want = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY).0 as isize;
             if cur.as_ref().map_or(true, |c| c.1 != want) { cur = dd_open(); DD_OK.store(cur.is_some(), Ordering::Relaxed); if cur.is_none() { std::thread::sleep(std::time::Duration::from_millis(500)); continue; } }
             let d = &cur.as_ref().unwrap().0;
@@ -140,6 +142,7 @@ pub fn stop() {
 /// Present calls per second of the foreground window's process since the previous call; None if tracing is unavailable or nothing presented.
 pub fn foreground_fps() -> Option<u32> {
     if !available() {
+        if crate::util::CAP_RUN.load(Ordering::Relaxed) { return Some(crate::util::NEW_FPS.load(Ordering::Relaxed)); }
         if !DD_RUN.load(Ordering::Relaxed) || !DD_OK.load(Ordering::Relaxed) { return None; }
         let now = std::time::Instant::now();
         let dt = { let mut l = LAST.lock().ok()?; let d = l.map(|t| now.duration_since(t).as_secs_f64()).unwrap_or(1.0); *l = Some(now); d.max(0.2) };

@@ -164,6 +164,7 @@ fn run_inner(cfg: &Config, ring: Arc<Mutex<VideoRing>>, stop: &Arc<std::sync::at
         let mut last_report = qpc_100ns();
         let (mut last_fps_t, mut sent_prev) = (qpc_100ns(), 0u64);
         CAP_DROPPED.store(0, Ordering::Relaxed);
+        CAP_RUN.store(true, Ordering::Relaxed);
 
         while !stop.load(Ordering::Relaxed) {
             let idle = qpc_100ns() - last_new > 2_500_000;
@@ -171,10 +172,15 @@ fn run_inner(cfg: &Config, ring: Arc<Mutex<VideoRing>>, stop: &Arc<std::sync::at
             let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
             let mut res: Option<IDXGIResource> = None;
             let mut new_pixels = false;
+            let mut skipped = false; // frame arrived before the target-fps grid wants it: don't spend GPU time converting it
             match dup.dup.AcquireNextFrame(timeout_ms, &mut info, &mut res) {
                 Ok(()) => {
                     new_pixels = info.LastPresentTime != 0;
-                    if new_pixels {
+                    if new_pixels && have_frame {
+                        let pp0 = qpc_ticks_to_100ns(info.LastPresentTime).min(qpc_100ns());
+                        skipped = pp0 < next_due - interval / 4;
+                    }
+                    if new_pixels && !skipped {
                         if let Some(r) = &res {
                             let src: ID3D11Texture2D = r.cast()?;
                             let mut iv: Option<ID3D11VideoProcessorInputView> = None;
@@ -227,9 +233,10 @@ fn run_inner(cfg: &Config, ring: Arc<Mutex<VideoRing>>, stop: &Arc<std::sync::at
             let mut fresh = new_pixels;
             if new_pixels {
                 last_new = now;
-                if have_frame && pp < next_due - interval / 4 { held = true; fresh = false; } // too early for the target fps
+                if skipped { fresh = false; } // too early for the target fps (e.g. 144 Hz display, 60 fps recording)
             }
-            let due_repeat = have_frame && !fresh && now - last_pts >= if idle { 500_000 } else { interval };
+            // repeat the last frame only if the source is genuinely slower than the target (nothing new for a whole interval)
+            let due_repeat = have_frame && !fresh && now - last_pts >= if idle { 500_000 } else { interval } && (idle || now - last_new >= interval);
             if !(fresh || due_repeat) { continue; }
             let send_new = fresh || held;
             let pts = if fresh { pp } else { now };
@@ -268,6 +275,7 @@ fn run_inner(cfg: &Config, ring: Arc<Mutex<VideoRing>>, stop: &Arc<std::sync::at
             }
         }
         NEW_FPS.store(0, Ordering::Relaxed);
+        CAP_RUN.store(false, Ordering::Relaxed);
         shared.stop.store(true, Ordering::Relaxed);
         shared.signal();
         let _ = enc_thread.join();

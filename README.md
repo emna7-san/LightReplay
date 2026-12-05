@@ -6,7 +6,7 @@
 
 LightReplay is my attempt at rebuilding the NVIDIA overlay's Instant Replay (the overlay with its gallery, the replay buffer, the little FPS readout) as something much smaller. It sits in the tray, keeps the last 30 seconds (or up to 5 minutes) of your screen, and saves them when you press a hotkey.
 
-The reason it exists is memory. The NVIDIA App and its helper processes together take hundreds of megabytes on my PC. LightReplay is a single ~650 KB exe:
+The reason it exists is memory. The NVIDIA App and its helper processes together take hundreds of megabytes on my PC. LightReplay is a single ~720 KB exe:
 
 | State (1080p60, NVENC, system audio) | Memory |
 |---|---|

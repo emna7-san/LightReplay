@@ -46,6 +46,7 @@ pub fn wide(s: &str) -> Vec<u16> {
 }
 
 pub static NEW_FPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub static CAP_RUN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); // capture thread is running
 pub static CAP_FPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 pub static CAP_DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
